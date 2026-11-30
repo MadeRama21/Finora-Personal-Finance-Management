@@ -35,7 +35,8 @@ The interface uses a warm editorial direction rather than a flat dashboard look:
 - **Dashboard** — total balance, income, expenses, income vs. expense chart,
   expense distribution, and recent transactions.
 - **Transactions** — add, edit, delete, search, and filter by category, type, or date range.
-- **Categories** — organize income and expense categories with safe deletion.
+- **Categories** — organize income and expense categories, with an all-time
+  transaction count, current-month total, and safe deletion.
 - **Budgets** — monthly spending limits with progress, remaining amount, and utilization.
 - **Reports** — period summaries, savings rate, monthly comparison, and expense distribution.
 
@@ -255,7 +256,7 @@ Full column-level details summary:
 
 | Table | Key columns |
 |---|---|
-| `categories` | `id`, `name`, `type`, `icon` |
+| `categories` | `id`, `name`, `type` |
 | `transactions` | `id`, `category_id` → `categories`, `amount`, `description`, `transaction_date`, `created_at` |
 | `budgets` | `id`, `category_id` → `categories`, `amount`, `month`, `year` |
 

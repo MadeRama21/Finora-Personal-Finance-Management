@@ -7,6 +7,7 @@ import com.finora.model.MonthlyTotal;
 import com.finora.util.ChartPalette;
 import com.finora.util.CurrencyFormatter;
 import com.finora.util.DialogStyles;
+import com.finora.util.ReportExcelWriter;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -16,6 +17,7 @@ import javafx.scene.chart.BarChart;
 import javafx.scene.chart.PieChart;
 import javafx.scene.chart.XYChart;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
@@ -23,9 +25,13 @@ import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.Tooltip;
+import javafx.stage.FileChooser;
 
+import java.io.File;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.Year;
@@ -44,8 +50,15 @@ public class ReportsController {
     private final TransactionDao transactionDao = new TransactionDao();
     private final ObservableList<MonthlyTotal> monthlyTotals = FXCollections.observableArrayList();
 
+    private ReportData currentReport;
+    private LocalDate currentFrom;
+    private LocalDate currentTo;
+
     @FXML
     private BarChart<String, Number> monthlyChart;
+
+    @FXML
+    private Button exportButton;
 
     @FXML
     private PieChart categoryChart;
@@ -128,6 +141,8 @@ public class ReportsController {
         LocalDate from = effectiveFrom();
         LocalDate to = effectiveTo();
 
+        currentReport = null;
+        exportButton.setDisable(true);
         statusLabel.setText("Memuat laporan...");
 
         Task<ReportData> task = new Task<>() {
@@ -167,7 +182,59 @@ public class ReportsController {
         reload();
     }
 
+    @FXML
+    private void exportExcel() {
+        if (currentReport == null) {
+            showWarning("Laporan Belum Siap", "Tunggu laporan selesai dimuat.");
+            return;
+        }
+        if (currentReport.transactionCount() == 0) {
+            showWarning("Tidak Ada Transaksi", "Tidak ada transaksi pada periode ini.");
+            return;
+        }
+
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Simpan Laporan");
+        chooser.setInitialFileName(defaultFileName());
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Excel Workbook (*.xlsx)", "*.xlsx"));
+
+        File file = chooser.showSaveDialog(exportButton.getScene().getWindow());
+        if (file == null) {
+            return;
+        }
+
+        Path target = withXlsxExtension(file.toPath());
+        try {
+            ReportExcelWriter.write(target, currentFrom, currentTo,
+                    currentReport.dashboard(), currentReport.transactionCount());
+            showAlert(Alert.AlertType.INFORMATION, "Laporan Diunduh", "File disimpan ke: " + target);
+        } catch (IOException exception) {
+            showError("Gagal Menyimpan", "Gagal menyimpan laporan: " + message(exception));
+        }
+    }
+
+    private String defaultFileName() {
+        YearMonth fromMonth = YearMonth.from(currentFrom);
+        YearMonth toMonth = YearMonth.from(currentTo);
+        String suffix = fromMonth.equals(toMonth)
+                ? fromMonth.toString()
+                : fromMonth + "_" + toMonth;
+        return "Laporan-Finora-" + suffix + ".xlsx";
+    }
+
+    private Path withXlsxExtension(Path path) {
+        String fileName = path.getFileName().toString();
+        return fileName.toLowerCase(Locale.ROOT).endsWith(".xlsx")
+                ? path
+                : path.resolveSibling(fileName + ".xlsx");
+    }
+
     private void render(ReportData data, LocalDate from, LocalDate to) {
+        currentReport = data;
+        currentFrom = from;
+        currentTo = to;
+        exportButton.setDisable(false);
+
         DashboardData dashboard = data.dashboard();
         BigDecimal income = dashboard.income();
         BigDecimal expense = dashboard.expense();

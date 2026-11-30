@@ -29,9 +29,6 @@
 
                 <Label GridPane.columnIndex="0" GridPane.rowIndex="1" styleClass="form-label" text="Tipe" />
                 <ComboBox fx:id="typeCombo" GridPane.columnIndex="1" GridPane.rowIndex="1" maxWidth="Infinity" />
-
-                <Label GridPane.columnIndex="0" GridPane.rowIndex="2" styleClass="form-label" text="Ikon" />
-                <TextField fx:id="iconField" GridPane.columnIndex="1" GridPane.rowIndex="2" maxWidth="Infinity" promptText="Opsional, misalnya dompet" />
             </GridPane>
 
             <Label fx:id="formError" managed="false" styleClass="form-error" visible="false" wrapText="true" />

@@ -23,10 +23,11 @@
     <VBox VBox.vgrow="ALWAYS" styleClass="table-card">
         <TableView fx:id="categoryTable" VBox.vgrow="ALWAYS" styleClass="center-table">
             <columns>
-                <TableColumn fx:id="nameColumn" prefWidth="220.0" text="Nama" />
-                <TableColumn fx:id="typeColumn" prefWidth="120.0" text="Tipe" />
-                <TableColumn fx:id="iconColumn" prefWidth="140.0" text="Ikon" />
-                <TableColumn fx:id="actionsColumn" prefWidth="180.0" sortable="false" text="Aksi" />
+                <TableColumn fx:id="nameColumn" prefWidth="200.0" text="Nama" />
+                <TableColumn fx:id="typeColumn" prefWidth="110.0" text="Tipe" />
+                <TableColumn fx:id="transactionCountColumn" prefWidth="110.0" text="Transaksi" />
+                <TableColumn fx:id="monthTotalColumn" prefWidth="160.0" text="Total Bulan Ini" />
+                <TableColumn fx:id="actionsColumn" prefWidth="170.0" sortable="false" text="Aksi" />
             </columns>
         </TableView>
     </VBox>

@@ -3,8 +3,10 @@ package com.finora.controller;
 import com.finora.dao.CategoryDao;
 import com.finora.model.Category;
 import com.finora.model.CategoryType;
+import com.finora.util.CurrencyFormatter;
 import com.finora.util.DialogStyles;
 import com.finora.util.TableUtils;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -23,7 +25,10 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 
 public class CategoriesController {
@@ -35,7 +40,10 @@ public class CategoriesController {
     private TableColumn<Category, String> actionsColumn;
 
     @FXML
-    private TableColumn<Category, String> iconColumn;
+    private TableColumn<Category, Integer> transactionCountColumn;
+
+    @FXML
+    private TableColumn<Category, BigDecimal> monthTotalColumn;
 
     @FXML
     private TableColumn<Category, String> nameColumn;
@@ -53,8 +61,36 @@ public class CategoriesController {
     private void initialize() {
         nameColumn.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().getName()));
         typeColumn.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().getType().toString()));
-        iconColumn.setCellValueFactory(cell -> new SimpleStringProperty(
-                cell.getValue().getIcon() == null ? "" : cell.getValue().getIcon()));
+        transactionCountColumn.setCellValueFactory(cell ->
+                new SimpleObjectProperty<>(cell.getValue().getTransactionCount()));
+        monthTotalColumn.setCellValueFactory(cell ->
+                new SimpleObjectProperty<>(cell.getValue().getMonthTotal()));
+
+        transactionCountColumn.setCellFactory(column -> new TableCell<>() {
+            @Override
+            protected void updateItem(Integer item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty || item == null ? null : String.valueOf(item));
+            }
+        });
+
+        monthTotalColumn.setCellFactory(column -> new TableCell<>() {
+            @Override
+            protected void updateItem(BigDecimal item, boolean empty) {
+                super.updateItem(item, empty);
+                getStyleClass().removeAll("amount-income", "amount-expense");
+                if (empty || item == null) {
+                    setText(null);
+                    return;
+                }
+                setText(CurrencyFormatter.format(item));
+                Category category = getTableRow() == null ? null : getTableRow().getItem();
+                if (category != null) {
+                    getStyleClass().add(category.getType() == CategoryType.INCOME
+                            ? "amount-income" : "amount-expense");
+                }
+            }
+        });
 
         typeColumn.setCellFactory(column -> new TableCell<>() {
             @Override
@@ -106,10 +142,14 @@ public class CategoriesController {
     public void reload() {
         statusLabel.setText("Memuat kategori...");
 
+        LocalDate today = LocalDate.now();
+        LocalDate monthStart = today.withDayOfMonth(1);
+        LocalDate monthEnd = today.with(TemporalAdjusters.lastDayOfMonth());
+
         Task<List<Category>> task = new Task<>() {
             @Override
             protected List<Category> call() throws SQLException {
-                return categoryDao.findAll();
+                return categoryDao.findAllWithStats(monthStart, monthEnd);
             }
         };
         task.setOnSucceeded(event -> {

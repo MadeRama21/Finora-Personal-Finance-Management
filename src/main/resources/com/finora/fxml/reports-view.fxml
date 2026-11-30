@@ -34,6 +34,7 @@
             <Region HBox.hgrow="ALWAYS" />
             <Button mnemonicParsing="false" onAction="#applyFilters" styleClass="filter-button" text="Terapkan" />
             <Button mnemonicParsing="false" onAction="#clearFilters" styleClass="secondary-button" text="Bersihkan" />
+            <Button fx:id="exportButton" disable="true" mnemonicParsing="false" onAction="#exportExcel" styleClass="secondary-button" text="Unduh Excel" />
         </HBox>
 
         <GridPane hgap="16.0" vgap="16.0" styleClass="stats-row">
