@@ -25,6 +25,10 @@ import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.Tooltip;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
 import java.io.File;
@@ -46,6 +50,8 @@ public class ReportsController {
             DateTimeFormatter.ofPattern("MMM uuuu", Locale.of("id", "ID"));
     private static final DateTimeFormatter DATE_FORMATTER =
             DateTimeFormatter.ofPattern("dd MMM uuuu", Locale.of("id", "ID"));
+    private static final int CHART_MONTHS = 12;
+    private static final LocalDate ALL_TIME_START = LocalDate.of(1970, 1, 1);
 
     private final TransactionDao transactionDao = new TransactionDao();
     private final ObservableList<MonthlyTotal> monthlyTotals = FXCollections.observableArrayList();
@@ -53,6 +59,17 @@ public class ReportsController {
     private ReportData currentReport;
     private LocalDate currentFrom;
     private LocalDate currentTo;
+    private RangeMode rangeMode = RangeMode.YEAR;
+    private boolean updatingRange;
+
+    @FXML
+    private Button allPreset;
+
+    @FXML
+    private Button monthPreset;
+
+    @FXML
+    private Button yearPreset;
 
     @FXML
     private BarChart<String, Number> monthlyChart;
@@ -62,6 +79,9 @@ public class ReportsController {
 
     @FXML
     private PieChart categoryChart;
+
+    @FXML
+    private VBox categoryLegend;
 
     @FXML
     private DatePicker dateFrom;
@@ -134,6 +154,16 @@ public class ReportsController {
         monthlyTable.setItems(monthlyTotals);
         monthlyTable.setPlaceholder(new Label("Tidak ada data bulanan untuk periode ini."));
 
+        LocalDate today = LocalDate.now();
+        updatingRange = true;
+        try {
+            dateFrom.setValue(LocalDate.of(today.getYear(), 1, 1));
+            dateTo.setValue(today);
+        } finally {
+            updatingRange = false;
+        }
+        updatePresetStyles();
+
         reload();
     }
 
@@ -167,19 +197,95 @@ public class ReportsController {
 
     @FXML
     private void applyFilters() {
+        if (updatingRange) {
+            return;
+        }
         if (dateFrom.getValue() != null && dateTo.getValue() != null
                 && dateFrom.getValue().isAfter(dateTo.getValue())) {
             showWarning("Periode Tidak Valid", "Tanggal mulai harus sebelum tanggal akhir.");
             return;
         }
+        rangeMode = detectMode();
+        updatePresetStyles();
         reload();
     }
 
     @FXML
     private void clearFilters() {
-        dateFrom.setValue(null);
-        dateTo.setValue(null);
+        applyRange(RangeMode.YEAR);
+    }
+
+    @FXML
+    private void showThisMonth() {
+        applyRange(RangeMode.MONTH);
+    }
+
+    @FXML
+    private void showThisYear() {
+        applyRange(RangeMode.YEAR);
+    }
+
+    @FXML
+    private void showAllTime() {
+        applyRange(RangeMode.ALL);
+    }
+
+    private void applyRange(RangeMode mode) {
+        LocalDate today = LocalDate.now();
+        rangeMode = mode;
+        updatingRange = true;
+        try {
+            switch (mode) {
+                case MONTH -> {
+                    dateFrom.setValue(today.withDayOfMonth(1));
+                    dateTo.setValue(today);
+                }
+                case YEAR -> {
+                    dateFrom.setValue(LocalDate.of(today.getYear(), 1, 1));
+                    dateTo.setValue(today);
+                }
+                case ALL -> {
+                    dateFrom.setValue(null);
+                    dateTo.setValue(null);
+                }
+                case CUSTOM -> {
+                    // Set by the date pickers themselves.
+                }
+            }
+        } finally {
+            updatingRange = false;
+        }
+        updatePresetStyles();
         reload();
+    }
+
+    private RangeMode detectMode() {
+        LocalDate from = dateFrom.getValue();
+        LocalDate to = dateTo.getValue();
+        LocalDate today = LocalDate.now();
+        if (from == null && to == null) {
+            return RangeMode.ALL;
+        }
+        if (today.withDayOfMonth(1).equals(from) && today.equals(to)) {
+            return RangeMode.MONTH;
+        }
+        if (LocalDate.of(today.getYear(), 1, 1).equals(from) && today.equals(to)) {
+            return RangeMode.YEAR;
+        }
+        return RangeMode.CUSTOM;
+    }
+
+    private void updatePresetStyles() {
+        setPresetActive(monthPreset, rangeMode == RangeMode.MONTH);
+        setPresetActive(yearPreset, rangeMode == RangeMode.YEAR);
+        setPresetActive(allPreset, rangeMode == RangeMode.ALL);
+    }
+
+    private void setPresetActive(Button button, boolean active) {
+        button.getStyleClass().remove("active");
+        if (active) {
+            button.getStyleClass().add("active");
+        }
     }
 
     @FXML
@@ -204,8 +310,9 @@ public class ReportsController {
         }
 
         Path target = withXlsxExtension(file.toPath());
+        LocalDate[] range = exportRange();
         try {
-            ReportExcelWriter.write(target, currentFrom, currentTo,
+            ReportExcelWriter.write(target, range[0], range[1],
                     currentReport.dashboard(), currentReport.transactionCount());
             showAlert(Alert.AlertType.INFORMATION, "Laporan Diunduh", "File disimpan ke: " + target);
         } catch (IOException exception) {
@@ -214,12 +321,32 @@ public class ReportsController {
     }
 
     private String defaultFileName() {
-        YearMonth fromMonth = YearMonth.from(currentFrom);
-        YearMonth toMonth = YearMonth.from(currentTo);
+        LocalDate[] range = exportRange();
+        YearMonth fromMonth = YearMonth.from(range[0]);
+        YearMonth toMonth = YearMonth.from(range[1]);
         String suffix = fromMonth.equals(toMonth)
                 ? fromMonth.toString()
                 : fromMonth + "_" + toMonth;
         return "Laporan-Finora-" + suffix + ".xlsx";
+    }
+
+    /**
+     * "Semua" starts at 1970, so the export uses the months that actually hold data.
+     */
+    private LocalDate[] exportRange() {
+        if (rangeMode != RangeMode.ALL || currentReport == null) {
+            return new LocalDate[]{currentFrom, currentTo};
+        }
+        List<MonthlyTotal> totals = currentReport.dashboard().monthlyTotals();
+        if (totals.isEmpty()) {
+            return new LocalDate[]{currentFrom, currentTo};
+        }
+        MonthlyTotal first = totals.get(0);
+        MonthlyTotal last = totals.get(totals.size() - 1);
+        return new LocalDate[]{
+                YearMonth.of(first.year(), first.month()).atDay(1),
+                YearMonth.of(last.year(), last.month()).atEndOfMonth()
+        };
     }
 
     private Path withXlsxExtension(Path path) {
@@ -247,21 +374,30 @@ public class ReportsController {
         netLabel.getStyleClass().add(net.compareTo(BigDecimal.ZERO) < 0 ? "amount-expense" : "amount-income");
         savingsLabel.setText(savingsRate(income, net));
 
-        statusLabel.setText("Periode: " + from.format(DATE_FORMATTER) + " – " + to.format(DATE_FORMATTER)
+        statusLabel.setText((rangeMode == RangeMode.ALL
+                ? "Semua transaksi, semua waktu"
+                : "Periode: " + from.format(DATE_FORMATTER) + " – " + to.format(DATE_FORMATTER))
                 + "  •  " + data.transactionCount() + " transaksi");
 
         renderMonthlyChart(dashboard.monthlyTotals());
-        renderCategoryChart(dashboard.expenseByCategory());
+        renderCategoryChart(dashboard.expenseByCategory(), expense);
         monthlyTotals.setAll(dashboard.monthlyTotals());
     }
 
     private void renderMonthlyChart(List<MonthlyTotal> totals) {
+        List<MonthlyTotal> visible = totals.size() > CHART_MONTHS
+                ? totals.subList(totals.size() - CHART_MONTHS, totals.size())
+                : totals;
+        monthlyChart.setTitle(visible.size() < totals.size()
+                ? "Tren " + CHART_MONTHS + " Bulan Terakhir"
+                : "Pemasukan vs Pengeluaran Bulanan");
+
         XYChart.Series<String, Number> incomeSeries = new XYChart.Series<>();
         incomeSeries.setName("Pemasukan");
         XYChart.Series<String, Number> expenseSeries = new XYChart.Series<>();
         expenseSeries.setName("Pengeluaran");
 
-        for (MonthlyTotal total : totals) {
+        for (MonthlyTotal total : visible) {
             String label = YearMonth.of(total.year(), total.month()).format(MONTH_FORMATTER);
             incomeSeries.getData().add(new XYChart.Data<>(label, total.income().doubleValue()));
             expenseSeries.getData().add(new XYChart.Data<>(label, total.expense().doubleValue()));
@@ -270,7 +406,7 @@ public class ReportsController {
         ChartPalette.colorMonthly(incomeSeries, expenseSeries);
     }
 
-    private void renderCategoryChart(List<CategorySummary> summaries) {
+    private void renderCategoryChart(List<CategorySummary> summaries, BigDecimal total) {
         ObservableList<PieChart.Data> pieData = FXCollections.observableArrayList();
         List<BigDecimal> amounts = new java.util.ArrayList<>();
 
@@ -290,6 +426,36 @@ public class ReportsController {
                 }
             });
         }
+
+        categoryLegend.getChildren().clear();
+        for (int i = 0; i < summaries.size(); i++) {
+            CategorySummary summary = summaries.get(i);
+            HBox row = new HBox();
+            row.getStyleClass().add("pie-legend-item");
+
+            Region dot = new Region();
+            dot.getStyleClass().add("pie-legend-dot");
+            dot.setStyle("-fx-background-color: " + ChartPalette.pieColor(i) + ";");
+
+            Label name = new Label(summary.categoryName());
+            name.getStyleClass().add("pie-legend-name");
+
+            Region spacer = new Region();
+            HBox.setHgrow(spacer, Priority.ALWAYS);
+
+            Label value = new Label(percentText(summary.amount(), total));
+            value.getStyleClass().add("pie-legend-value");
+
+            row.getChildren().addAll(dot, name, spacer, value);
+            categoryLegend.getChildren().add(row);
+        }
+    }
+
+    private String percentText(BigDecimal part, BigDecimal whole) {
+        if (whole == null || whole.signum() == 0) {
+            return "0%";
+        }
+        return part.multiply(BigDecimal.valueOf(100)).divide(whole, 0, RoundingMode.HALF_UP) + "%";
     }
 
     private BigDecimal netOf(MonthlyTotal total) {
@@ -301,13 +467,16 @@ public class ReportsController {
 
     private String savingsRate(BigDecimal income, BigDecimal net) {
         if (income == null || income.compareTo(BigDecimal.ZERO) <= 0) {
-            return "0%";
+            return "—";
         }
         return net.multiply(BigDecimal.valueOf(100))
                 .divide(income, 0, RoundingMode.HALF_UP) + "%";
     }
 
     private LocalDate effectiveFrom() {
+        if (rangeMode == RangeMode.ALL) {
+            return ALL_TIME_START;
+        }
         LocalDate selected = dateFrom.getValue();
         return selected != null ? selected : LocalDate.of(Year.now().getValue(), 1, 1);
     }
@@ -342,5 +511,12 @@ public class ReportsController {
     }
 
     private record ReportData(DashboardData dashboard, int transactionCount) {
+    }
+
+    private enum RangeMode {
+        MONTH,
+        YEAR,
+        ALL,
+        CUSTOM
     }
 }

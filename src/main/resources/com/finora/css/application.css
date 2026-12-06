@@ -280,6 +280,11 @@
     -fx-text-fill: #9A3A0A;
 }
 
+.stat-caption {
+    -fx-font-size: 11px;
+    -fx-text-fill: #696969;
+}
+
 .page-card {
     -fx-alignment: TOP_LEFT;
     -fx-background-color: #FFFFFF;
@@ -592,6 +597,28 @@
     -fx-text-fill: #696969;
 }
 
+.range-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 999;
+    -fx-border-color: rgba(20, 20, 19, 0.15);
+    -fx-border-radius: 999;
+    -fx-text-fill: #141413;
+    -fx-font-size: 12px;
+    -fx-font-weight: 600;
+    -fx-padding: 6 14 6 14;
+    -fx-cursor: hand;
+}
+
+.range-button:hover {
+    -fx-background-color: rgba(20, 20, 19, 0.05);
+}
+
+.range-button.active {
+    -fx-background-color: #141413;
+    -fx-border-color: #141413;
+    -fx-text-fill: #FCFBFA;
+}
+
 /* Inputs */
 
 .text-field,
@@ -706,6 +733,58 @@
 
 .dashboard-chart {
     -fx-background-color: transparent;
+    -fx-font-size: 12px;
+    -fx-text-fill: #696969;
+}
+
+.chart-legend-row {
+    -fx-padding: 0 0 4 0;
+}
+
+.legend-dot {
+    -fx-min-width: 10;
+    -fx-min-height: 10;
+    -fx-max-width: 10;
+    -fx-max-height: 10;
+    -fx-background-radius: 999;
+}
+
+.legend-income {
+    -fx-background-color: #141413;
+}
+
+.legend-expense {
+    -fx-background-color: #CF4500;
+}
+
+.legend-label {
+    -fx-font-size: 12px;
+    -fx-text-fill: #696969;
+}
+
+.pie-legend {
+    -fx-padding: 8 0 8 0;
+}
+
+.pie-legend-item {
+    -fx-alignment: CENTER_LEFT;
+    -fx-spacing: 8;
+}
+
+.pie-legend-dot {
+    -fx-min-width: 10;
+    -fx-min-height: 10;
+    -fx-max-width: 10;
+    -fx-max-height: 10;
+    -fx-background-radius: 999;
+}
+
+.pie-legend-name {
+    -fx-font-size: 12px;
+    -fx-text-fill: #141413;
+}
+
+.pie-legend-value {
     -fx-font-size: 12px;
     -fx-text-fill: #696969;
 }

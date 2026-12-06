@@ -28,6 +28,9 @@
         </HBox>
 
         <HBox alignment="CENTER_LEFT" spacing="10.0" styleClass="filter-bar">
+            <Button fx:id="monthPreset" mnemonicParsing="false" onAction="#showThisMonth" styleClass="range-button" text="Bulan ini" />
+            <Button fx:id="yearPreset" mnemonicParsing="false" onAction="#showThisYear" styleClass="range-button" text="Tahun ini" />
+            <Button fx:id="allPreset" mnemonicParsing="false" onAction="#showAllTime" styleClass="range-button" text="Semua" />
             <DatePicker fx:id="dateFrom" onAction="#applyFilters" prefWidth="140.0" promptText="Dari" />
             <Label styleClass="filter-separator" text="s.d." />
             <DatePicker fx:id="dateTo" onAction="#applyFilters" prefWidth="140.0" promptText="Sampai" />
@@ -63,7 +66,17 @@
 
         <HBox VBox.vgrow="ALWAYS" spacing="16.0" styleClass="charts-row">
             <VBox HBox.hgrow="ALWAYS" styleClass="chart-card">
-                <BarChart fx:id="monthlyChart" styleClass="dashboard-chart" title="Pemasukan vs Pengeluaran Bulanan">
+                <HBox alignment="CENTER_LEFT" spacing="16.0" styleClass="chart-legend-row">
+                    <HBox alignment="CENTER_LEFT" spacing="6.0">
+                        <Region styleClass="legend-dot, legend-income" />
+                        <Label styleClass="legend-label" text="Pemasukan" />
+                    </HBox>
+                    <HBox alignment="CENTER_LEFT" spacing="6.0">
+                        <Region styleClass="legend-dot, legend-expense" />
+                        <Label styleClass="legend-label" text="Pengeluaran" />
+                    </HBox>
+                </HBox>
+                <BarChart fx:id="monthlyChart" legendVisible="false" styleClass="dashboard-chart" title="Pemasukan vs Pengeluaran Bulanan">
                     <xAxis>
                         <CategoryAxis label="Bulan" />
                     </xAxis>
@@ -73,7 +86,10 @@
                 </BarChart>
             </VBox>
             <VBox HBox.hgrow="ALWAYS" styleClass="chart-card">
-                <PieChart fx:id="categoryChart" styleClass="dashboard-chart" title="Distribusi Pengeluaran" />
+                <HBox alignment="CENTER_LEFT" spacing="8.0">
+                    <PieChart fx:id="categoryChart" HBox.hgrow="ALWAYS" labelsVisible="false" legendVisible="false" styleClass="dashboard-chart" title="Distribusi Pengeluaran" />
+                    <VBox fx:id="categoryLegend" prefWidth="180.0" spacing="6.0" styleClass="pie-legend" />
+                </HBox>
             </VBox>
         </HBox>
 

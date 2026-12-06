@@ -71,7 +71,7 @@ public class TransactionDao {
                 sumByType("INCOME", from, to),
                 sumByType("EXPENSE", from, to),
                 expenseByCategory(from, to),
-                monthlyTotals(from, to),
+                getMonthlyTotals(from, to),
                 findRecent(recentLimit, from, to)
         );
     }
@@ -129,6 +129,20 @@ public class TransactionDao {
         }
     }
 
+    /**
+     * Balance across every transaction, independent of any period filter.
+     */
+    public java.math.BigDecimal getAllTimeBalance() throws SQLException {
+        String sql = "SELECT COALESCE(SUM(CASE WHEN c.type = 'INCOME' THEN t.amount ELSE -t.amount END), 0) AS balance "
+                + "FROM transactions t JOIN categories c ON c.id = t.category_id";
+
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet resultSet = statement.executeQuery()) {
+            return resultSet.next() ? resultSet.getBigDecimal("balance") : java.math.BigDecimal.ZERO;
+        }
+    }
+
     private java.math.BigDecimal sumByType(String type, LocalDate from, LocalDate to) throws SQLException {
         String sql = "SELECT COALESCE(SUM(t.amount), 0) AS total "
                 + "FROM transactions t JOIN categories c ON c.id = t.category_id "
@@ -170,7 +184,7 @@ public class TransactionDao {
         return result;
     }
 
-    private List<MonthlyTotal> monthlyTotals(LocalDate from, LocalDate to) throws SQLException {
+    public List<MonthlyTotal> getMonthlyTotals(LocalDate from, LocalDate to) throws SQLException {
         String sql = "SELECT YEAR(t.transaction_date) AS tx_year, MONTH(t.transaction_date) AS tx_month, "
                 + "SUM(CASE WHEN c.type = 'INCOME' THEN t.amount ELSE 0 END) AS income, "
                 + "SUM(CASE WHEN c.type = 'EXPENSE' THEN t.amount ELSE 0 END) AS expense "

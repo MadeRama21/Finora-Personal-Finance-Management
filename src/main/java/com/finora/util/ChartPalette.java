@@ -14,15 +14,19 @@ public final class ChartPalette {
     private static final String INCOME_BAR = "-fx-bar-fill: #141413;";
     private static final String EXPENSE_BAR = "-fx-bar-fill: #CF4500;";
     private static final String[] PIE_COLORS = {
-            "-fx-pie-color: #141413;",
-            "-fx-pie-color: #CF4500;",
-            "-fx-pie-color: #9A3A0A;",
-            "-fx-pie-color: #F37338;",
-            "-fx-pie-color: #696969;",
-            "-fx-pie-color: #D1CDC7;"
+            "#141413",
+            "#CF4500",
+            "#9A3A0A",
+            "#F37338",
+            "#696969",
+            "#D1CDC7"
     };
 
     private ChartPalette() {
+    }
+
+    public static String pieColor(int index) {
+        return PIE_COLORS[index % PIE_COLORS.length];
     }
 
     public static void colorMonthly(XYChart.Series<String, Number> income, XYChart.Series<String, Number> expense) {
@@ -33,7 +37,7 @@ public final class ChartPalette {
     public static void colorSlices(ObservableList<PieChart.Data> data) {
         for (int i = 0; i < data.size(); i++) {
             PieChart.Data slice = data.get(i);
-            String style = PIE_COLORS[i % PIE_COLORS.length];
+            String style = "-fx-pie-color: " + pieColor(i) + ";";
             if (slice.getNode() != null) {
                 slice.getNode().setStyle(style);
             } else {
