@@ -1,14 +1,12 @@
 package com.finora.dao;
 
-import com.finora.config.DatabaseConnection;
 import com.finora.model.CategorySummary;
 import com.finora.model.CategoryType;
 import com.finora.model.DashboardData;
 import com.finora.model.MonthlyTotal;
 import com.finora.model.Transaction;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -17,10 +15,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class TransactionDao {
+public class TransactionDao extends BaseDao implements Dao<Transaction> {
+
+    @Override
+    protected String tableName() {
+        return "transactions";
+    }
 
     public List<Transaction> findAll(String search, CategoryType type, Integer categoryId,
-                                     LocalDate from, LocalDate to) throws SQLException {
+                                     LocalDate from, LocalDate to) {
         StringBuilder sql = new StringBuilder(
                 "SELECT t.id, t.category_id, t.amount, t.description, t.transaction_date, t.created_at, "
                         + "c.name AS category_name, c.type AS category_type "
@@ -38,11 +41,11 @@ public class TransactionDao {
         }
         if (from != null) {
             sql.append("AND t.transaction_date >= ? ");
-            parameters.add(java.sql.Date.valueOf(from));
+            parameters.add(from);
         }
         if (to != null) {
             sql.append("AND t.transaction_date <= ? ");
-            parameters.add(java.sql.Date.valueOf(to));
+            parameters.add(to);
         }
         if (search != null && !search.isBlank()) {
             sql.append("AND (LOWER(COALESCE(t.description, '')) LIKE ? OR LOWER(c.name) LIKE ?) ");
@@ -52,21 +55,10 @@ public class TransactionDao {
         }
         sql.append("ORDER BY t.transaction_date DESC, t.id DESC");
 
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql.toString())) {
-
-            setParameters(statement, parameters);
-            List<Transaction> transactions = new ArrayList<>();
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    transactions.add(toTransaction(resultSet));
-                }
-            }
-            return transactions;
-        }
+        return query(sql.toString(), this::toTransaction, parameters.toArray());
     }
 
-    public DashboardData getDashboardData(LocalDate from, LocalDate to, int recentLimit) throws SQLException {
+    public DashboardData getDashboardData(LocalDate from, LocalDate to, int recentLimit) {
         return new DashboardData(
                 sumByType("INCOME", from, to),
                 sumByType("EXPENSE", from, to),
@@ -76,115 +68,76 @@ public class TransactionDao {
         );
     }
 
-    public int countTransactions(LocalDate from, LocalDate to) throws SQLException {
+    public int countTransactions(LocalDate from, LocalDate to) {
         String sql = "SELECT COUNT(*) FROM transactions WHERE transaction_date BETWEEN ? AND ?";
 
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setDate(1, java.sql.Date.valueOf(from));
-            statement.setDate(2, java.sql.Date.valueOf(to));
-
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next() ? resultSet.getInt(1) : 0;
-            }
-        }
+        Integer count = queryOne(sql, resultSet -> resultSet.getInt(1), from, to);
+        return count == null ? 0 : count;
     }
 
-    public int insert(Transaction transaction) throws SQLException {
+    @Override
+    public int insert(Transaction transaction) {
         String sql = "INSERT INTO transactions (category_id, amount, description, transaction_date) "
                 + "VALUES (?, ?, ?, ?)";
 
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, transaction.getCategoryId());
-            statement.setBigDecimal(2, transaction.getAmount());
-            statement.setString(3, transaction.getDescription());
-            statement.setDate(4, java.sql.Date.valueOf(transaction.getTransactionDate()));
-            return statement.executeUpdate();
-        }
+        return executeUpdate(sql,
+                transaction.getCategoryId(),
+                transaction.getAmount(),
+                transaction.getDescription(),
+                transaction.getTransactionDate());
     }
 
-    public int update(Transaction transaction) throws SQLException {
+    @Override
+    public int update(Transaction transaction) {
         String sql = "UPDATE transactions SET category_id = ?, amount = ?, description = ?, "
                 + "transaction_date = ? WHERE id = ?";
 
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, transaction.getCategoryId());
-            statement.setBigDecimal(2, transaction.getAmount());
-            statement.setString(3, transaction.getDescription());
-            statement.setDate(4, java.sql.Date.valueOf(transaction.getTransactionDate()));
-            statement.setInt(5, transaction.getId());
-            return statement.executeUpdate();
-        }
+        return executeUpdate(sql,
+                transaction.getCategoryId(),
+                transaction.getAmount(),
+                transaction.getDescription(),
+                transaction.getTransactionDate(),
+                transaction.getId());
     }
 
-    public int delete(int transactionId) throws SQLException {
-        String sql = "DELETE FROM transactions WHERE id = ?";
-
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, transactionId);
-            return statement.executeUpdate();
-        }
+    @Override
+    public int delete(int transactionId) {
+        return deleteById(transactionId);
     }
 
     /**
      * Balance across every transaction, independent of any period filter.
      */
-    public java.math.BigDecimal getAllTimeBalance() throws SQLException {
+    public BigDecimal getAllTimeBalance() {
         String sql = "SELECT COALESCE(SUM(CASE WHEN c.type = 'INCOME' THEN t.amount ELSE -t.amount END), 0) AS balance "
                 + "FROM transactions t JOIN categories c ON c.id = t.category_id";
 
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            return resultSet.next() ? resultSet.getBigDecimal("balance") : java.math.BigDecimal.ZERO;
-        }
+        BigDecimal balance = queryOne(sql, resultSet -> resultSet.getBigDecimal("balance"));
+        return balance == null ? BigDecimal.ZERO : balance;
     }
 
-    private java.math.BigDecimal sumByType(String type, LocalDate from, LocalDate to) throws SQLException {
+    private BigDecimal sumByType(String type, LocalDate from, LocalDate to) {
         String sql = "SELECT COALESCE(SUM(t.amount), 0) AS total "
                 + "FROM transactions t JOIN categories c ON c.id = t.category_id "
                 + "WHERE c.type = ? AND t.transaction_date BETWEEN ? AND ?";
 
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, type);
-            statement.setDate(2, java.sql.Date.valueOf(from));
-            statement.setDate(3, java.sql.Date.valueOf(to));
-
-            try (ResultSet resultSet = statement.executeQuery()) {
-                resultSet.next();
-                return resultSet.getBigDecimal("total");
-            }
-        }
+        BigDecimal total = queryOne(sql, resultSet -> resultSet.getBigDecimal("total"), type, from, to);
+        return total == null ? BigDecimal.ZERO : total;
     }
 
-    private List<CategorySummary> expenseByCategory(LocalDate from, LocalDate to) throws SQLException {
+    private List<CategorySummary> expenseByCategory(LocalDate from, LocalDate to) {
         String sql = "SELECT c.name AS category_name, SUM(t.amount) AS total "
                 + "FROM transactions t JOIN categories c ON c.id = t.category_id "
                 + "WHERE c.type = 'EXPENSE' AND t.transaction_date BETWEEN ? AND ? "
                 + "GROUP BY c.id, c.name ORDER BY total DESC";
 
-        List<CategorySummary> result = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setDate(1, java.sql.Date.valueOf(from));
-            statement.setDate(2, java.sql.Date.valueOf(to));
-
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    result.add(new CategorySummary(
-                            resultSet.getString("category_name"),
-                            resultSet.getBigDecimal("total")));
-                }
-            }
-        }
-        return result;
+        return query(sql, resultSet -> new CategorySummary(
+                resultSet.getString("category_name"),
+                resultSet.getBigDecimal("total")
+        ), from, to);
     }
 
-    public List<MonthlyTotal> getMonthlyTotals(LocalDate from, LocalDate to) throws SQLException {
+    public List<MonthlyTotal> getMonthlyTotals(LocalDate from, LocalDate to) {
         String sql = "SELECT YEAR(t.transaction_date) AS tx_year, MONTH(t.transaction_date) AS tx_month, "
                 + "SUM(CASE WHEN c.type = 'INCOME' THEN t.amount ELSE 0 END) AS income, "
                 + "SUM(CASE WHEN c.type = 'EXPENSE' THEN t.amount ELSE 0 END) AS expense "
@@ -193,52 +146,22 @@ public class TransactionDao {
                 + "GROUP BY YEAR(t.transaction_date), MONTH(t.transaction_date) "
                 + "ORDER BY tx_year, tx_month";
 
-        List<MonthlyTotal> result = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setDate(1, java.sql.Date.valueOf(from));
-            statement.setDate(2, java.sql.Date.valueOf(to));
-
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    result.add(new MonthlyTotal(
-                            resultSet.getInt("tx_year"),
-                            resultSet.getInt("tx_month"),
-                            resultSet.getBigDecimal("income"),
-                            resultSet.getBigDecimal("expense")));
-                }
-            }
-        }
-        return result;
+        return query(sql, resultSet -> new MonthlyTotal(
+                resultSet.getInt("tx_year"),
+                resultSet.getInt("tx_month"),
+                resultSet.getBigDecimal("income"),
+                resultSet.getBigDecimal("expense")
+        ), from, to);
     }
 
-    private List<Transaction> findRecent(int limit, LocalDate from, LocalDate to) throws SQLException {
+    private List<Transaction> findRecent(int limit, LocalDate from, LocalDate to) {
         String sql = "SELECT t.id, t.category_id, t.amount, t.description, t.transaction_date, t.created_at, "
                 + "c.name AS category_name, c.type AS category_type "
                 + "FROM transactions t JOIN categories c ON c.id = t.category_id "
                 + "WHERE t.transaction_date BETWEEN ? AND ? "
                 + "ORDER BY t.transaction_date DESC, t.id DESC LIMIT ?";
 
-        List<Transaction> transactions = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setDate(1, java.sql.Date.valueOf(from));
-            statement.setDate(2, java.sql.Date.valueOf(to));
-            statement.setInt(3, limit);
-
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    transactions.add(toTransaction(resultSet));
-                }
-            }
-        }
-        return transactions;
-    }
-
-    private void setParameters(PreparedStatement statement, List<Object> parameters) throws SQLException {
-        for (int i = 0; i < parameters.size(); i++) {
-            statement.setObject(i + 1, parameters.get(i));
-        }
+        return query(sql, this::toTransaction, from, to, limit);
     }
 
     private Transaction toTransaction(ResultSet resultSet) throws SQLException {

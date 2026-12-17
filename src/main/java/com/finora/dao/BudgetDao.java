@@ -1,21 +1,20 @@
 package com.finora.dao;
 
-import com.finora.config.DatabaseConnection;
 import com.finora.model.Budget;
 import com.finora.model.BudgetSummary;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.util.ArrayList;
 import java.util.List;
 
-public class BudgetDao {
+public class BudgetDao extends BaseDao implements Dao<Budget> {
 
-    public List<BudgetSummary> findAll(int month, int year) throws SQLException {
+    @Override
+    protected String tableName() {
+        return "budgets";
+    }
+
+    public List<BudgetSummary> findAll(int month, int year) {
         YearMonth period = YearMonth.of(year, month);
         LocalDate firstDay = period.atDay(1);
         LocalDate lastDay = period.atEndOfMonth();
@@ -30,85 +29,48 @@ public class BudgetDao {
                 + "GROUP BY b.id, b.category_id, b.amount, b.month, b.year, c.name "
                 + "ORDER BY c.name";
 
-        List<BudgetSummary> summaries = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setDate(1, java.sql.Date.valueOf(firstDay));
-            statement.setDate(2, java.sql.Date.valueOf(lastDay));
-            statement.setInt(3, month);
-            statement.setInt(4, year);
-
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    Budget budget = new Budget(
-                            resultSet.getInt("id"),
-                            resultSet.getInt("category_id"),
-                            resultSet.getBigDecimal("amount"),
-                            resultSet.getInt("month"),
-                            resultSet.getInt("year")
-                    );
-                    summaries.add(new BudgetSummary(
-                            budget,
-                            resultSet.getString("category_name"),
-                            resultSet.getBigDecimal("spent")
-                    ));
-                }
-            }
-        }
-        return summaries;
+        return query(sql, resultSet -> {
+            Budget budget = new Budget(
+                    resultSet.getInt("id"),
+                    resultSet.getInt("category_id"),
+                    resultSet.getBigDecimal("amount"),
+                    resultSet.getInt("month"),
+                    resultSet.getInt("year")
+            );
+            return new BudgetSummary(
+                    budget,
+                    resultSet.getString("category_name"),
+                    resultSet.getBigDecimal("spent")
+            );
+        }, firstDay, lastDay, month, year);
     }
 
-    public boolean existsDuplicate(int categoryId, int month, int year, int excludeId) throws SQLException {
+    public boolean existsDuplicate(int categoryId, int month, int year, int excludeId) {
         String sql = "SELECT COUNT(*) FROM budgets "
                 + "WHERE category_id = ? AND month = ? AND year = ? AND id <> ?";
 
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, categoryId);
-            statement.setInt(2, month);
-            statement.setInt(3, year);
-            statement.setInt(4, excludeId);
-
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next() && resultSet.getInt(1) > 0;
-            }
-        }
+        Integer count = queryOne(sql, resultSet -> resultSet.getInt(1),
+                categoryId, month, year, excludeId);
+        return count != null && count > 0;
     }
 
-    public int insert(Budget budget) throws SQLException {
+    @Override
+    public int insert(Budget budget) {
         String sql = "INSERT INTO budgets (category_id, amount, month, year) VALUES (?, ?, ?, ?)";
-
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, budget.getCategoryId());
-            statement.setBigDecimal(2, budget.getAmount());
-            statement.setInt(3, budget.getMonth());
-            statement.setInt(4, budget.getYear());
-            return statement.executeUpdate();
-        }
+        return executeUpdate(sql,
+                budget.getCategoryId(), budget.getAmount(), budget.getMonth(), budget.getYear());
     }
 
-    public int update(Budget budget) throws SQLException {
+    @Override
+    public int update(Budget budget) {
         String sql = "UPDATE budgets SET category_id = ?, amount = ?, month = ?, year = ? WHERE id = ?";
-
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, budget.getCategoryId());
-            statement.setBigDecimal(2, budget.getAmount());
-            statement.setInt(3, budget.getMonth());
-            statement.setInt(4, budget.getYear());
-            statement.setInt(5, budget.getId());
-            return statement.executeUpdate();
-        }
+        return executeUpdate(sql,
+                budget.getCategoryId(), budget.getAmount(), budget.getMonth(), budget.getYear(),
+                budget.getId());
     }
 
-    public int delete(int budgetId) throws SQLException {
-        String sql = "DELETE FROM budgets WHERE id = ?";
-
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, budgetId);
-            return statement.executeUpdate();
-        }
+    @Override
+    public int delete(int budgetId) {
+        return deleteById(budgetId);
     }
 }
